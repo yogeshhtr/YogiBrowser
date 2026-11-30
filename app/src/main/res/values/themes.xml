@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.YogiBrowser" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/accent</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/accent</item>
+    </style>
+</resources>

@@ -1,0 +1,123 @@
+# Yogi Browser
+
+A small, fast, private Android browser with no ads. It has big, easy-to-read buttons and text, so elders can use it comfortably.
+It is built on Android's own web engine (System WebView) with Kotlin. All views are built in code, with no XML layouts, and R8 shrinks the release build.
+
+**Download:** the latest APK is on the [Releases](https://github.com/yogeshhtr/YogiBrowser/releases) page (`YogiBrowser.apk`).
+Every build is signed with the same key, so a new version installs over the old one and keeps your bookmarks and settings.
+
+## Features (62)
+
+**Privacy and blocking**
+1. Ad blocking with **EasyList**: network rules (`||domain^`, `*`, `^`, `|`, `@@` exceptions, `$third-party`)
+2. Tracker blocking with **EasyPrivacy**
+3. **Steven Black** unified hosts list (ads and malware)
+4. Optional lists for cookie notices and annoyances (Fanboy)
+5. Hides the empty boxes ads leave behind (cosmetic `##` rules injected as CSS before the page draws)
+6. Shields on or off for each site (tap the 🛡 badge, or long-press it)
+7. A badge with the blocked count, per-host details, and running totals on the new-tab page
+8. Your own block list and allow list
+9. **Built-in private DNS**: DNS-over-HTTPS to AdGuard DNS, Mullvad (ad block), Quad9, Cloudflare 1.1.1.2 or 1.1.1.3
+10. **DNS shield**: every host a page contacts is checked with that resolver. Anything it refuses (0.0.0.0 or NXDOMAIN) is blocked, and a blocked main page shows a clear "Open anyway" page
+11. One-tap Android Private DNS setup for the whole phone. It copies the hostname and opens Android settings
+12. HTTPS-only mode. It asks before falling back to an insecure site
+13. Removes tracking parameters from links (`utm_*`, `fbclid`, `gclid`, `msclkid`, YouTube `si`, …)
+14. Fingerprinting protection basics: per-page canvas noise, battery API hidden, rounded hardware numbers
+15. Blocks third-party cookies
+16. Global Privacy Control and Do Not Track
+17. Pop-up blocker: new windows are allowed only after a tap
+18. Incognito tabs with **their own cookie and storage profile**, which is deleted when the last incognito tab closes. This needs a current Android System WebView; older ones get an honest warning
+19. Clear data when closing the app
+20. A Clear data panel for history, cookies, cache or everything
+21. Asks before a site uses the camera, microphone, location or DRM
+
+**YouTube and media**
+
+22. YouTube without ads: ad data is removed from the player response, ad slots are hidden, and leftover ads are skipped
+23. **SponsorBlock**: skips sponsors, self-promotion, reminders and more (you pick the categories)
+24. Background play, with Play, Pause and Stop in the notification
+25. Picture-in-picture: press Home while a video plays, or use Menu → Pop-out video
+26. Video speed control from 0.5× to 3×, with an optional YouTube default
+27. Full-screen video turns sideways
+28. No autoplay
+
+**Extensions**
+
+29. User scripts in Tampermonkey/Greasemonkey style (`// ==UserScript==`, `@match`, `@include`, `@exclude`, `@run-at`, `GM_*` basics). Install them from a link, from a file, or by opening any `.user.js` link
+30. User styles in Stylus/UserCSS style. `@-moz-document domain()/url-prefix()` is supported
+31. Dark mode for every site
+32. Reader view, with warm paper colours if you like
+33. Translate page
+34. Pinch-zoom everywhere, even on sites that block it
+
+**Browsing**
+
+35. Tabs with groups
+36. Resting tabs: only a few tabs stay in memory, and the rest keep their back history and wake up when opened
+37. Reopen closed tabs
+38. Bookmarks with folders and search
+39. Hand-picked starter bookmarks in five folders: **Learning, Entertainment, News, Sports, Gadgets** (about 38 sites)
+40. History with search, grouped by day
+41. Speed-dial new-tab page with big tiles
+42. Address-bar suggestions from your own bookmarks and history (nothing is sent anywhere)
+43. 8 search engines: DuckDuckGo (default), Startpage, Mojeek, Qwant, Ecosia, Google, Bing, Wikipedia
+44. Voice search
+45. QR code scanner, through a scanner app such as Binary Eye, which keeps the app small
+46. Find in page
+47. Desktop site, per site
+48. Text size for all sites or for one site
+49. Large-text menus (Normal, Large, Extra large)
+50. Night mode
+51. Download manager with progress, open and delete
+52. Save as PDF and print
+53. Save pages for offline reading
+54. Share and copy clean links
+55. Add any site to the Home screen
+56. Long-press menu for links and images
+57. Gestures: swipe the bottom bar to switch tabs, long-press Back for back history, long-press the tab count for a new tab, long-press reload to skip the cache
+58. JavaScript on or off per site
+59. Data saver on mobile data: no pictures or web fonts
+60. Backup and restore of settings, bookmarks and scripts in one JSON file
+61. Can be the default browser. It also opens shared links and the "Search" option on selected text
+62. Fast start: baseline profile, R8 shrinking, one WebView created at launch, filter lists loaded in the background
+
+## How the blocking works
+
+* Domain rules from the hosts file and from `||domain^` filters are stored as **sorted 64-bit hashes**, about 1–2 MB for 150,000 domains. Each request does one binary search per parent domain.
+* Other EasyList network rules are **indexed by a word** in each rule, so a request is only tested against the few rules that share a word with its URL.
+  Rules with options the browser can't check (`domain=`, `redirect`, `csp`, …) are skipped, so the blocker stays safe and doesn't break sites.
+* Element-hiding rules become CSS, injected before any page script runs (`addDocumentStartJavaScript`). Site-specific rules are added when the page appears.
+* Lists download over the private-DNS client every week (Wi-Fi only by default) and are compiled once into small files, which makes startup instant.
+  Until the first download, a small built-in starter list is used.
+
+## Honest limits
+
+* **Chrome or Firefox extensions can't run.** Android WebView has no extension system, so Yogi Browser runs user scripts and user styles instead, plus the built-in extensions above.
+* **WebView does its own DNS lookups** with the phone's DNS, so the browser can't send page traffic through DoH itself.
+  Yogi Browser's own requests (filter lists, SponsorBlock, script installs) use DoH, and the DNS shield blocks whatever the chosen resolver refuses.
+  To encrypt every lookup on the phone, use the **Private DNS** button, which uses Android's DNS-over-TLS.
+* YouTube changes often, so an ad may occasionally start before the skipper removes it.
+* **No video downloading**, because YouTube's terms forbid it.
+* Fingerprinting protection covers the basics (canvas, battery, hardware numbers). It is not a full anti-fingerprinting browser.
+
+## Data sources and licences
+
+| Source | Use | Licence / terms |
+|---|---|---|
+| [EasyList, EasyPrivacy](https://easylist.to/) | Downloaded filter lists (not changed or bundled) | GPLv3 or CC BY-SA 3.0 |
+| [Fanboy lists](https://www.fanboy.co.nz/) | Optional lists | GPLv3 or CC BY-SA 3.0 |
+| [Steven Black hosts](https://github.com/StevenBlack/hosts) | Downloaded hosts list | MIT |
+| [SponsorBlock](https://sponsor.ajay.app/) | Skip segments (only a 4-character SHA-256 prefix of the video ID is sent) | Data CC BY-NC-SA 4.0. Attributed in the app |
+| AdGuard DNS, Mullvad DNS, Quad9, Cloudflare | Public DoH resolvers | Each provider's own terms |
+| OkHttp, AndroidX | Libraries | Apache 2.0 |
+
+The built-in starter list (`app/src/main/assets/seed.txt`) was written for this app. Requests from the app's own client use the generic user agent `YogiBrowser/1.0 (Android)`, and nothing personal is sent.
+
+## Build
+
+The project has no Gradle wrapper in git. GitHub Actions generates one, runs `./gradlew assembleRelease`, and publishes `YogiBrowser.apk` as release `v<run number>`.
+On a build error, the run page shows the compiler errors as annotations.
+
+* Kotlin 1.9.20, AGP 8.2, minSdk 21, compile/target SDK 34
+* Package `com.yogi.browser`
+* Signed with `yogibrowser.p12`, so updates install over older versions

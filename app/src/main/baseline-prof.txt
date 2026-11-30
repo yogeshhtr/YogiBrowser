@@ -1,0 +1,5 @@
+HSPLcom/yogi/browser/**->**(**)**
+Lcom/yogi/browser/**;
+HSPLkotlin/**->**(**)**
+HSPLokhttp3/**->**(**)**
+Lokhttp3/**;
