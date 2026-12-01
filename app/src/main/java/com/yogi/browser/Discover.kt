@@ -231,6 +231,20 @@ object Discover {
         return out.sortedWith(compareByDescending<Story> { if (now - it.main.time < 48 * 3600_000L) minOf(it.sources, 4) else 0 }.thenByDescending { it.main.time })
     }
 
+    // ------------------------------------------------------------ today's brief (new-tab page)
+
+    private fun briefFeeds(): List<Feed> = categories[0].sections.filter { it.id == "world" || it.id == "nepal" }.flatMap { it.feeds }
+
+    /** Fetches the brief's feeds in the background so the new-tab page can show them instantly. */
+    fun warm() { for (f in briefFeeds()) pool.execute { fetch(f, false) } }
+
+    /** Top stories from cached headlines only (never waits for the network). */
+    fun brief(n: Int = 4): List<Pair<Item, Int>> {
+        val items = briefFeeds().flatMap { cache[it.url]?.items ?: emptyList() }
+        if (items.isEmpty()) return emptyList()
+        return rank(items).take(n).map { it.main to it.sources }
+    }
+
     // ------------------------------------------------------------ page
 
     fun response(uri: Uri): WebResourceResponse {

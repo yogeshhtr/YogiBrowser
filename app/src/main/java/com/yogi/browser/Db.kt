@@ -71,10 +71,11 @@ object Db {
 
     fun init(ctx: Context) {
         if (::h.isInitialized) return
-        h = object : SQLiteOpenHelper(ctx.applicationContext, "yogi.db", null, 1) {
+        h = object : SQLiteOpenHelper(ctx.applicationContext, "yogi.db", null, 2) {
             override fun onCreate(d: SQLiteDatabase) {
                 d.execSQL("CREATE TABLE history(id INTEGER PRIMARY KEY, url TEXT UNIQUE, title TEXT, t INTEGER)")
                 d.execSQL("CREATE INDEX hist_t ON history(t)")
+                d.execSQL("CREATE VIRTUAL TABLE pages USING fts4(url, title, body)")
                 d.execSQL("CREATE TABLE bookmarks(id INTEGER PRIMARY KEY, url TEXT, title TEXT, folder TEXT, dial INTEGER, t INTEGER)")
                 // a friendly speed dial to start with
                 val start = listOf(
@@ -97,7 +98,9 @@ object Db {
                     })
                 }
             }
-            override fun onUpgrade(d: SQLiteDatabase, o: Int, n: Int) {}
+            override fun onUpgrade(d: SQLiteDatabase, o: Int, n: Int) {
+                if (o < 2) d.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS pages USING fts4(url, title, body)")
+            }
         }
     }
 
@@ -124,7 +127,28 @@ object Db {
     }
 
     fun deleteHistory(id: Long) { db.delete("history", "id=?", arrayOf(id.toString())) }
-    fun clearHistory() { db.delete("history", null, null) }
+    fun clearHistory() { db.delete("history", null, null); try { db.execSQL("DELETE FROM pages") } catch (_: Exception) {} }
+
+    // ---- text of pages you read, for "search what I've read" (on this phone only) ----
+    fun indexPage(url: String, title: String, body: String) {
+        try {
+            db.delete("pages", "url=?", arrayOf(url))
+            db.insert("pages", null, ContentValues().apply { put("url", url); put("title", title); put("body", body) })
+            if (Math.random() < 0.02) db.execSQL("DELETE FROM pages WHERE rowid NOT IN (SELECT rowid FROM pages ORDER BY rowid DESC LIMIT 3000)")
+        } catch (_: Exception) {}
+    }
+
+    fun searchPages(q: String): List<Triple<String, String, String>> {
+        val terms = q.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }.joinToString(" ") { it + "*" }
+        if (terms.isEmpty()) return emptyList()
+        val out = ArrayList<Triple<String, String, String>>()
+        try {
+            db.rawQuery("SELECT url, title, snippet(pages, '«', '»', '…', 2, 14) FROM pages WHERE pages MATCH ? LIMIT 60", arrayOf(terms)).use {
+                while (it.moveToNext()) out.add(Triple(it.getString(0) ?: "", it.getString(1) ?: "", it.getString(2) ?: ""))
+            }
+        } catch (_: Exception) {}
+        return out
+    }
     fun pruneHistory() { bg { db.execSQL("DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY t DESC LIMIT 5000)") } }
 
     // ---- bookmarks ----

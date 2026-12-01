@@ -6,7 +6,7 @@ It is built on Android's own web engine (System WebView) with Kotlin. All views 
 **Download:** the latest APK is on the [Releases](https://github.com/yogeshhtr/YogiBrowser/releases) page (`YogiBrowser.apk`).
 Every build is signed with the same key, so a new version installs over the old one and keeps your bookmarks and settings.
 
-## Features (92)
+## Features (111)
 
 **Privacy and blocking**
 1. Ad blocking with **EasyList**: network rules (`||domain^`, `*`, `^`, `|`, `@@` exceptions, `$third-party`)
@@ -113,6 +113,44 @@ Every build is signed with the same key, so a new version installs over the old 
 90. Screenshot to your photos, with sharing
 91. Copy the page's text
 92. Warm screen filter: always on, or from 9 pm to 6 am
+
+**Version 3: smart, private and faster (19 more)**
+
+Smart features run entirely on the phone, with no cloud AI, no account, and nothing uploaded. One switch turns them all off.
+
+93. **Quick summary:** the key points of an article picked on the phone with TextRank, plus reading time and how hard it is to read
+94. **Ask this page:** type a question, and Yogi finds the passages that answer it (BM25 ranking, as classic search engines use). Tap one to jump to it
+95. **Skim highlights:** marks the key paragraphs in yellow, right on the page
+96. **Search what I've read:** find any page you visited by words that were *on* it (SQLite full-text index, kept only on this phone, never for incognito, erased with history)
+97. **Tidy tabs:** groups loose tabs by site and topic (News, Video, Shopping, Learning, Money, Travel…)
+98. **Voice control:** "open YouTube", "search weather Kathmandu", "read this", "summarize", "bigger text", "scroll down", "go back", "news", "night mode"
+99. **Article helper:** offers Summary and Reader on long articles
+100. **Offer to translate** pages written in another language
+101. **Today's brief:** the top stories across several sources on the new-tab page (fetched on Wi-Fi, shown instantly from cache)
+102. **Ask my AI app:** if you choose, sends the page to your own assistant app (Gemini, ChatGPT, Claude…). Nothing happens automatically
+103. One master switch for all smart features
+104. **Skip tracking redirects (debouncing):** links through google.com/url, l.facebook.com, l.instagram.com, out.reddit.com and similar go straight to the real site
+105. 30 more tracking parameters removed from links (`gad_source`, `_gl`, `pk_*`, `mtm_*`, HubSpot, Branch, `li_fat_id`, …)
+106. **Hide my phone model:** the same reduced user agent Chrome uses (`Linux; Android 10; K`)
+107. **WebGL and Web Audio fingerprint protection:** a generic GPU name and tiny per-visit audio noise
+108. **Speed:** hidden tabs get a low renderer priority (Android 8+)
+109. **Speed:** smoother scrolling by pre-drawing the visible tab (`offscreenPreRaster`)
+110. **Speed:** Safe Browsing starts in the background at launch, so the first page doesn't wait for it
+111. **Speed:** the DNS shield pre-checks your most-visited sites at start, so the first visit doesn't wait for a lookup
+
+## Research notes (December 2026)
+
+What we checked, and what went into the app:
+
+* **Performance.** Android's WebView guides recommend renderer priority policies per WebView and starting Safe Browsing early. Both are used. The newer `startUpWebView` async start-up API needs a newer AndroidX WebKit than this build uses, so it's listed as a future step.
+  Other measures already in the app: resting background tabs with saved history, `pauseTimers` in the background, an index-based blocker, and a baseline profile.
+* **Privacy.** Brave's public write-ups describe *farbling* (random noise on canvas and Web Audio reads) and *debouncing* (skipping bounce-tracking redirects). Yogi now does both, in a simpler form, along with tracking-parameter stripping and a reduced user agent.
+  Left out on purpose: blocking WebRTC (it breaks video calls, and Chromium already hides local IPs with mDNS) and per-site cookie wiping (WebView can't delete cookies one site at a time reliably).
+* **AI features.** The 2025–26 direction across Chrome (Gemini), Edge, Samsung (Perplexity) and others is: summarize the page, ask about the page, compare or organize tabs, voice control, and "agentic" browsing.
+  Security researchers warn that agents with access across sites weaken the web's same-origin protections. Firefox lets users switch all AI off with one toggle.
+  Yogi therefore does the useful parts **on the phone** with classic, explainable methods, sends nothing to any AI service, has no browsing agent, and has one off switch.
+
+Sources: [Manage WebView objects](https://developer.android.com/guide/webapps/managing-webview) · [Optimize WebView startup](https://developer.android.com/develop/ui/views/layout/webapps/optimize-webview-startup) · [Brave: Fingerprinting defenses 2.0](https://brave.com/privacy-updates/4-fingerprinting-defenses-2.0/) · [Brave fingerprinting protections wiki](https://github.com/brave/brave-browser/wiki/Fingerprinting-Protections) · [Brave privacy updates: debouncing](https://brave.com/privacy-updates/15-grab-bag-3/) · [Gemini in Chrome on Android](https://blog.google/products-and-platforms/products/chrome/bringing-chrome-ai-to-android/) · [Best AI browsers 2026 (TechRepublic)](https://www.techrepublic.com/article/news-best-ai-browsers-2026/) · [AI browser security (AIMultiple)](https://aimultiple.com/ai-browser-security)
 
 ## How the blocking works
 

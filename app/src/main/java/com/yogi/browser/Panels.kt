@@ -98,6 +98,8 @@ fun MainActivity.menuPanel(): Unit = panel("Menu") { b ->
         val marked = Db.isBookmarked(t.url)
         tiles(b, listOf(
             Tile(if (marked) "★" else "☆", if (marked) "Bookmarked" else "Bookmark", act { toggleBookmark() }),
+            Tile("✨", "Quick summary", act { summaryPanel() }),
+            Tile("❓", "Ask this page", { askPanel() }),
             Tile("🔍", "Find in page", act { openFind() }),
             Tile("📖", if (t.reader) "Leave reader" else "Reader view", act { readerMode() }),
             Tile("🌐", "Translate", act { translatePage() }),
@@ -115,6 +117,7 @@ fun MainActivity.menuPanel(): Unit = panel("Menu") { b ->
             Tile("🏠", "Add to Home screen", act { addToHome() }),
             Tile("⚙", "Site settings", { sitePanel() }),
             Tile("🛡", "Shields", { shieldsPanel() }),
+            Tile("🤖", "Ask my AI app", act { pageText { title, text -> askAiApp(title, text) } }),
             Tile("🔊", if (Speaker.speaking) "Stop reading" else "Read aloud", act { readAloud() }),
             Tile("📜", "Auto-scroll", act { autoScroll() }),
             Tile("📝", "Page note", act { editNote() }),
@@ -143,7 +146,8 @@ fun MainActivity.menuPanel(): Unit = panel("Menu") { b ->
         Tile("🧩", "Extensions", { extensionsPanel() }),
         Tile("🔒", "Private DNS", { dnsPanel() }),
         Tile("📷", "QR scanner", act { scanQr() }),
-        Tile("🎤", "Voice search", act { voiceSearch() }),
+        Tile("🎤", "Voice control", act { voiceSearch() }),
+        Tile("🧠", "Search what I've read", { searchPagesPanel() }),
         Tile(if (C.night) "☀" else "🌙", if (C.night) "Day mode" else "Night mode", {
             Store.setBool("night", !C.night); rebuildUi()
             if (cur?.url?.startsWith(Home.URL) == true) web?.reload()
@@ -171,7 +175,7 @@ private fun MainActivity.toggleBookmark() {
 // ------------------------------------------------------------ tabs
 
 fun MainActivity.tabsPanel(): Unit = panel("Tabs") { b ->
-    b.addView(buttons("+ New tab" to { closePanel(); newTab(Home.URL, false) }, "+ Incognito" to { closePanel(); newTab(Home.URL, true) }).lin(l = dp(16), r = dp(16), t = dp(6), b = dp(6)))
+    b.addView(buttons("+ New tab" to { closePanel(); newTab(Home.URL, false) }, "+ Incognito" to { closePanel(); newTab(Home.URL, true) }, "✨ Tidy" to { tidyTabs(); tabsPanel() }).lin(l = dp(16), r = dp(16), t = dp(6), b = dp(6)))
     val groups = tabs.filter { !it.incognito && it.group.isNotEmpty() }.map { it.group }.distinct().sorted()
     val filter = Store.str("tabFilter").takeIf { it in groups } ?: ""
     if (groups.isNotEmpty()) {
@@ -520,6 +524,7 @@ fun MainActivity.historyPanel(): Unit = panel("History") { b ->
         override fun afterTextChanged(s: Editable?) { fill() }
     })
     fill()
+    b.addView(button("🧠 Search inside pages I've read", C.CARD2, C.ACCENT) { searchPagesPanel() }.lin(l = dp(16), r = dp(16), t = dp(14)))
     b.addView(button("Clear all history", C.RED) {
         confirm("Clear all history?", "This can't be undone.", "Clear") { clearData(history = true, cookies = false, cache = false); historyPanel() }
     }.lin(l = dp(16), r = dp(16), t = dp(14)))
@@ -711,12 +716,24 @@ fun MainActivity.settingsPanel(): Unit = panel("Settings") { b ->
         ask("Translate pages to", "language code, e.g. en, ne, hi, es", Store.str("trLang", Locale.getDefault().language)) { s -> Store.setStr("trLang", s.trim().lowercase(Locale.US)); settingsPanel() }
     }).lin(l = dp(12), r = dp(12)))
 
+    b.addView(section("Smart features (on your phone, no cloud)"))
+    val cs = card()
+    tog(cs, "smart", true, "Smart features", "Main switch: summaries, page memory, reading and translate hints, today's brief. Off = none of it runs")
+    tog(cs, "remember", true, "Remember what I read", "Lets you search pages by their words. Kept only on this phone, never for incognito")
+    tog(cs, "articleHint", true, "Article helper", "Offers Summary and Reader on long articles")
+    tog(cs, "offerTranslate", true, "Offer to translate", "When a page is in another language")
+    tog(cs, "brief", true, "Today's brief on new tab", "Top stories from several sources (fetched on Wi-Fi)")
+    tog(cs, "voiceCmd", true, "Voice commands", "\"Open YouTube\", \"read this\", \"news\", \"bigger text\", \"go back\"…")
+    b.addView(cs)
+
     b.addView(section("Privacy and security"))
     val c1 = card()
     tog(c1, "httpsOnly", true, "HTTPS-only mode", "Always use secure connections; asks before opening an insecure site") { applyAllSettings() }
     tog(c1, "gpc", true, "Ask sites not to sell or share my data", "Sends Global Privacy Control and Do Not Track") { Scripts.invalidate() }
     tog(c1, "safeBrowsing", true, "Warn about dangerous sites", "Google Safe Browsing built into Android's web engine") { applyAllSettings() }
     tog(c1, "jsDefault", true, "JavaScript on by default", "Turn off per site in Site settings")
+    tog(c1, "debounce", true, "Skip tracking redirects", "Links through google.com/url, l.facebook.com and similar go straight to the real site")
+    tog(c1, "reduceUa", true, "Hide my phone model", "Sends the same short browser name for every phone (applies after restarting the app)")
     c1.addView(toggle("Family mode", "Cloudflare family DNS (blocks adult and harmful sites) and SafeSearch on Google, Bing, DuckDuckGo and Yahoo", Store.bool("family", false)) { v -> setFamily(v) })
     b.addView(c1)
     b.addView(buttons("Shields" to { shieldsPanel() }, "Private DNS" to { dnsPanel() }, "Clear data" to { clearPanel() }).lin(l = dp(12), r = dp(12)))
@@ -809,7 +826,15 @@ val FEATURES = listOf(
     "NEW: Copy unlock", "NEW: No sticky bars", "NEW: Mute a site", "NEW: Screen time per site and daily limits", "NEW: Private page notes",
     "NEW: Watch a page for changes or a word/price", "NEW: Tab sessions (save and reopen sets of tabs)", "NEW: Auto-close old tabs",
     "NEW: No duplicate tabs", "NEW: Open copied link from the address bar", "NEW: Family mode (safe DNS + SafeSearch)",
-    "NEW: Privacy grade and load time per page", "NEW: Screenshot to photos", "NEW: Copy page text", "NEW: Warm screen / bedtime filter"
+    "NEW: Privacy grade and load time per page", "NEW: Screenshot to photos", "NEW: Copy page text", "NEW: Warm screen / bedtime filter",
+    "SMART: Quick summary on your phone (key points, reading time, difficulty)", "SMART: Ask this page (finds the answer on the page)",
+    "SMART: Skim highlights of the key parts", "SMART: Search what I've read (full text, on this phone)", "SMART: Tidy tabs into topic groups",
+    "SMART: Voice control (open, search, read, scroll, zoom, news…)", "SMART: Article helper (Summary / Reader on long reads)",
+    "SMART: Offer to translate foreign pages", "SMART: Today's brief on the new-tab page", "SMART: Ask my AI app (your choice of assistant)",
+    "SMART: One switch turns all smart features off", "PRIVACY: Skip tracking redirects (debouncing)", "PRIVACY: 30 more tracking parameters removed",
+    "PRIVACY: Hide phone model (reduced user agent)", "PRIVACY: WebGL and audio fingerprint protection",
+    "SPEED: Hidden tabs get low priority", "SPEED: Smoother scrolling on the visible tab", "SPEED: Safe Browsing starts in the background",
+    "SPEED: DNS shield pre-checks your top sites"
 )
 
 fun MainActivity.featuresPanel(): Unit = panel("What's inside") { b ->

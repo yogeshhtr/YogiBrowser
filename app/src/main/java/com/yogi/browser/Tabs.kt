@@ -107,6 +107,8 @@ fun MainActivity.createWeb(t: Tab): WebView {
     if (Build.VERSION.SDK_INT >= 26) s.safeBrowsingEnabled = Store.bool("safeBrowsing", true)
     cookiesFor(t).setAcceptThirdPartyCookies(w, !Store.bool("block3p", true))
     w.setBackgroundColor(if (C.night) 0xFF111111.toInt() else 0xFFFFFFFF.toInt())
+    // speed: a hidden tab's page gets a low priority, so the visible one stays smooth
+    if (Build.VERSION.SDK_INT >= 26) w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
     w.addJavascriptInterface(Bridge(this, t), "YogiBridge")
     w.webViewClient = Client(this, t)
     w.webChromeClient = Chrome(this, t)
@@ -183,7 +185,10 @@ fun MainActivity.newTab(url: String?, incognito: Boolean, background: Boolean = 
 
 fun MainActivity.switchTo(t: Tab, load: Boolean = true) {
     val prev = cur
-    if (prev != null && prev != t) prev.web?.let { content.removeView(it); it.onPause() }
+    if (prev != null && prev != t) prev.web?.let {
+        content.removeView(it); it.onPause()
+        if (Build.VERSION.SDK_INT >= 23) it.settings.offscreenPreRaster = false
+    }
     if (findBar.visibility == android.view.View.VISIBLE) closeFind()
     cur = t
     t.lastUsed = System.currentTimeMillis()
@@ -199,6 +204,8 @@ fun MainActivity.switchTo(t: Tab, load: Boolean = true) {
         }
     }
     if (w.parent == null) content.addView(w, 0, FrameLayout.LayoutParams(MATCH, MATCH))
+    // speed: draw the visible tab a little beyond the screen for smoother scrolling
+    if (Build.VERSION.SDK_INT >= 23) w.settings.offscreenPreRaster = true
     w.onResume()
     discardExtra()
     updateBar()
@@ -321,6 +328,10 @@ fun MainActivity.handleNav(t: Tab, view: WebView, url: String, mainFrame: Boolea
         t.upgraded.add(host)
         loadIn(t, "https://" + url.substring(7))
         return true
+    }
+    if (Store.bool("debounce", true)) {
+        val real = Sites.unwrap(url)
+        if (real != null && real != url) { loadIn(t, real); return true }
     }
     if (Store.bool("family", false)) {
         val s = safeSearch(url)
@@ -464,7 +475,7 @@ class Client(private val a: MainActivity, private val t: Tab) : WebViewClient() 
         if (Build.VERSION.SDK_INT < 23) siteCss(view, url)
         if (!t.reader) for (js in Scripts.endScripts(url)) view.evaluateJavascript(js, null)
         if (t.loadStart > 0) { t.loadMs = System.currentTimeMillis() - t.loadStart; t.loadStart = 0 }
-        if (!t.reader && url.startsWith("http") && !url.startsWith(Home.URL)) { a.scamCheck(t, url); a.showNote(t, url) }
+        if (!t.reader && url.startsWith("http") && !url.startsWith(Home.URL)) { a.scamCheck(t, url); a.showNote(t, url); a.pageSettled(t, url) }
         if (t == a.cur) a.updateBar()
     }
 

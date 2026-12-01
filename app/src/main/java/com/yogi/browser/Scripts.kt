@@ -247,7 +247,15 @@ object Scripts {
         "if(tbl)HTMLCanvasElement.prototype.toBlob=function(){farble(this);return tbl.apply(this,arguments)};" +
         "if(navigator.getBattery)Object.defineProperty(Navigator.prototype,'getBattery',{value:undefined,configurable:true});" +
         "Object.defineProperty(Navigator.prototype,'hardwareConcurrency',{get:function(){return 4},configurable:true});" +
-        "if('deviceMemory' in navigator)Object.defineProperty(Navigator.prototype,'deviceMemory',{get:function(){return 4},configurable:true})}catch(e){}"
+        "if('deviceMemory' in navigator)Object.defineProperty(Navigator.prototype,'deviceMemory',{get:function(){return 4},configurable:true})}catch(e){}" +
+        // WebGL: report a generic graphics chip instead of the real one
+        "try{[window.WebGLRenderingContext,window.WebGL2RenderingContext].forEach(function(G){if(!G)return;var gp=G.prototype.getParameter;" +
+        "G.prototype.getParameter=function(p){if(p===37445)return 'Google Inc.';if(p===37446)return 'ANGLE (Generic GPU)';return gp.apply(this,arguments)}})}catch(e){}" +
+        // Web Audio: tiny random noise so audio fingerprints don't match across sites and visits
+        "try{if(window.AudioBuffer){var gcd=AudioBuffer.prototype.getChannelData;AudioBuffer.prototype.getChannelData=function(){var d=gcd.apply(this,arguments);" +
+        "if(!d.__y){d.__y=1;for(var i=SEED;i<d.length;i+=211)d[i]=d[i]+(Math.random()-0.5)*1e-7}return d}}" +
+        "if(window.AnalyserNode){var gff=AnalyserNode.prototype.getFloatFrequencyData;AnalyserNode.prototype.getFloatFrequencyData=function(a){gff.apply(this,arguments);" +
+        "for(var i=SEED;i<a.length;i+=97)a[i]=a[i]+(Math.random()-0.5)*0.1}}}catch(e){}"
 
     const val DARK_CSS = "html{background:#111!important;filter:invert(.9) hue-rotate(180deg)!important}" +
         "img,video,picture,canvas,iframe,embed,object,svg image,[style*='background-image']{filter:invert(1) hue-rotate(180deg)!important}"

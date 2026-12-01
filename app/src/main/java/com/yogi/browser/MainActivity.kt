@@ -41,6 +41,8 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import kotlin.math.abs
 
 /** Swiping sideways on the bottom bar switches tabs. */
@@ -117,9 +119,13 @@ class MainActivity : Activity() {
         Store.setBool("needsClear", true)
         val def = try { WebSettings.getDefaultUserAgent(this) } catch (_: Exception) { "" }
         mobileUa = def.replace("; wv)", ")").replace(Regex(" Version/[\\d.]+"), "")
+        // privacy: the same short user agent Chrome uses, so sites can't read your phone model
+        if (Store.bool("reduceUa", true)) mobileUa = mobileUa.replace(Regex("\\(Linux; Android [^)]*\\)"), "(Linux; Android 10; K)")
         val chrome = Regex("Chrome/([\\d.]+)").find(def)?.groupValues?.get(1) ?: "120.0.0.0"
         desktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chrome Safari/537.36"
         WebView.setWebContentsDebuggingEnabled(false)
+        // speed: start Safe Browsing in the background so the first page doesn't wait for it
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.START_SAFE_BROWSING)) WebViewCompat.startSafeBrowsing(this, null) } catch (_: Exception) {}
         buildUi()
         Scripts.onChange = { for (t in tabs) if (t.web != null) ensureScripts(t) }
         MediaService.listener = { action -> mediaAction(action) }
@@ -128,6 +134,7 @@ class MainActivity : Activity() {
         handleIntent(intent)
         Db.pruneHistory()
         startTicker()
+        warmUp()
         checkWatchedPages(false)
     }
 
@@ -617,7 +624,7 @@ class MainActivity : Activity() {
                 val cb = fileCb; fileCb = null
                 cb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
             }
-            REQ_VOICE -> if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { go(it) }
+            REQ_VOICE -> if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { voiceCommand(it) }
             REQ_QR -> if (resultCode == RESULT_OK) data?.getStringExtra("SCAN_RESULT")?.let { qrResult(it) }
             REQ_EXPORT -> if (resultCode == RESULT_OK) data?.data?.let { exportTo(it) }
             REQ_IMPORT -> if (resultCode == RESULT_OK) data?.data?.let { importFrom(it) }
@@ -648,7 +655,7 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say what to search for"), REQ_VOICE)
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a search, or a command like \"open YouTube\", \"read this\", \"news\""), REQ_VOICE)
         } catch (_: Exception) { info("Voice search", "No speech recognition app was found on this phone. Install or enable Google voice typing (or another voice input app) and try again.") }
     }
 

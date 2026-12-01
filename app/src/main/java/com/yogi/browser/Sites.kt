@@ -49,7 +49,10 @@ object Sites {
     private val trackers = setOf(
         "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id", "utm_name", "utm_reader", "utm_brand", "utm_social",
         "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "mc_cid", "mc_eid", "igshid", "igsh", "yclid", "_hsenc", "_hsmi",
-        "mkt_tok", "oly_anon_id", "oly_enc_id", "vero_id", "wickedid", "twclid", "ttclid", "srsltid", "_openstat", "rb_clickid", "s_cid"
+        "mkt_tok", "oly_anon_id", "oly_enc_id", "vero_id", "wickedid", "twclid", "ttclid", "srsltid", "_openstat", "rb_clickid", "s_cid",
+        "gad_source", "gclsrc", "_gl", "epik", "pk_campaign", "pk_kwd", "pk_source", "pk_medium", "mtm_campaign", "mtm_source", "mtm_medium",
+        "mtm_keyword", "ncid", "sr_share", "fb_action_ids", "fb_action_types", "fb_source", "fb_ref", "action_object_map", "action_type_map",
+        "__hssc", "__hstc", "__hsfp", "hsctatracking", "_branch_match_id", "_branch_referrer", "spm", "scm", "trk", "trkcampaign", "li_fat_id"
     )
 
     /** Removes known tracking parameters (utm_*, fbclid, gclid, YouTube's share "si", ...). */
@@ -67,6 +70,36 @@ object Sites {
         if (kept.size == query.split('&').size) return url
         val base = url.substring(0, q)
         return base + (if (kept.isEmpty()) "" else "?" + kept.joinToString("&")) + (if (hash < 0) "" else url.substring(hash))
+    }
+
+    /** Known "bounce" redirectors and the parameter that holds the real destination. */
+    private val bouncers = listOf(
+        "google." to listOf("q", "url"), "l.facebook.com" to listOf("u"), "lm.facebook.com" to listOf("u"), "l.messenger.com" to listOf("u"),
+        "l.instagram.com" to listOf("u"), "l.threads.net" to listOf("u"), "youtube.com" to listOf("q"), "out.reddit.com" to listOf("url"),
+        "steamcommunity.com" to listOf("url"), "slack-redir.net" to listOf("url"), "duckduckgo.com" to listOf("uddg"),
+        "t.umblr.com" to listOf("z"), "href.li" to listOf(), "click.linksynergy.com" to listOf("murl"), "linkedin.com" to listOf("url"),
+        "vk.com" to listOf("to"), "exit.sc" to listOf("url"), "away.vk.com" to listOf("to"), "deviantart.com" to listOf("url")
+    )
+    private val bouncePaths = listOf("/url", "/l.php", "/redirect", "/linkfilter", "/l/", "/away", "/leave", "/out", "/safety/go", "/redir", "/r/")
+
+    /**
+     * Debouncing: when a link goes through a tracking redirect (google.com/url?q=…, l.facebook.com/l.php?u=…),
+     * skip straight to the real site so the tracker never sees the click.
+     */
+    fun unwrap(url: String): String? {
+        val u = try { Uri.parse(url) } catch (_: Exception) { return null }
+        val host = u.host?.lowercase(Locale.US) ?: return null
+        val path = u.path ?: ""
+        if (host == "href.li") return url.substringAfter("href.li/?", "").takeIf { it.startsWith("http") }
+        for ((h, keys) in bouncers) {
+            if (!host.contains(h)) continue
+            if (bouncePaths.none { path.startsWith(it) }) continue
+            for (k in keys) {
+                val v = try { u.getQueryParameter(k) } catch (_: Exception) { null } ?: continue
+                if (v.startsWith("http://") || v.startsWith("https://")) return v
+            }
+        }
+        return null
     }
 
     val engines = listOf(
@@ -132,6 +165,16 @@ object Home {
         val min = n * 0.06 / 60.0
         val disc = StringBuilder()
         for (c in Discover.all()) disc.append("<a class=d href='").append(URL).append("discover?c=").append(c.id).append("'>").append(c.icon).append(' ').append(esc(c.name)).append("</a>")
+        val brief = StringBuilder()
+        if (smartOn && Store.bool("brief", true)) {
+            val top = Discover.brief()
+            if (top.isNotEmpty()) {
+                brief.append("<div class=br><div class=bh>Today's brief</div>")
+                for ((it, src) in top) brief.append("<a class=bi href=\"").append(esc(it.link)).append("\">").append(esc(it.title))
+                    .append("<span>").append(esc(it.source)).append(if (src >= 2) " · $src sources" else "").append("</span></a>")
+                brief.append("<a class=bm href='").append(URL).append("discover'>More news →</a></div>")
+            }
+        }
         val stats = if (n > 0) String.format(Locale.US, "<b>%,d</b> ads &amp; trackers blocked · about <b>%.0f MB</b> and <b>%.0f min</b> saved", n, mb, min)
         else "Shields are up. Ads and trackers will be blocked."
         return """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
@@ -148,10 +191,13 @@ button{border:0;background:#0f766e;color:#fff;font-size:1.1em;padding:0 22px}
 .n{margin-top:8px;font-size:1em;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .s{color:$sub;font-size:1em;line-height:1.5;text-align:center;background:$card;border-radius:16px;padding:14px}
 .s b{color:#0f766e}
+.br{background:$card;border-radius:16px;padding:14px 16px;margin:18px 0 4px}.bh{font-weight:bold;color:#0f766e;font-size:1.1em;margin-bottom:6px}
+.bi{display:block;color:$text;text-decoration:none;font-size:1.05em;line-height:1.35;padding:8px 0;border-bottom:1px solid rgba(128,128,128,.2)}
+.bi span{display:block;color:$sub;font-size:.85em;margin-top:2px}.bm{display:block;color:#0f766e;text-decoration:none;margin-top:8px}
 .dr{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 4px}
 .d{text-decoration:none;color:$text;background:$card;border-radius:22px;padding:11px 16px;font-size:1.05em}
 </style></head><body><div class=w><h1>&#x1F6E1; Yogi Browser</h1>
 <form action="${URL}search" method=get><input name=q placeholder="Search or type a web address" autocomplete=off><button>Go</button></form>
-<div class=dr>$disc</div><div class=g>$tiles</div><div class=s>$stats</div></div></body></html>"""
+$brief<div class=dr>$disc</div><div class=g>$tiles</div><div class=s>$stats</div></div></body></html>"""
     }
 }
