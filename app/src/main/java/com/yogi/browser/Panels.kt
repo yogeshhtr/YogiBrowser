@@ -114,11 +114,25 @@ fun MainActivity.menuPanel(): Unit = panel("Menu") { b ->
             Tile("💾", "Save offline", act { saveOffline() }),
             Tile("🏠", "Add to Home screen", act { addToHome() }),
             Tile("⚙", "Site settings", { sitePanel() }),
-            Tile("🛡", "Shields", { shieldsPanel() })
+            Tile("🛡", "Shields", { shieldsPanel() }),
+            Tile("🔊", if (Speaker.speaking) "Stop reading" else "Read aloud", act { readAloud() }),
+            Tile("📜", "Auto-scroll", act { autoScroll() }),
+            Tile("📝", "Page note", act { editNote() }),
+            Tile("🔔", "Watch for changes", act { watchPage() }),
+            Tile("📸", "Screenshot", act { screenshot() }),
+            Tile("📋", "Copy page text", act { copyPageText() }),
+            Tile("🔍", "Link X-ray", act { linkXray(t.url) }),
+            Tile(if (Sites.get(host).optBoolean("mute")) "🔈" else "🔇", if (Sites.get(host).optBoolean("mute")) "Unmute site" else "Mute site", act {
+                val m = Sites.get(host).optBoolean("mute")
+                Sites.set(host, "mute", if (m) null else true)
+                if (!m) web?.evaluateJavascript("document.querySelectorAll('video,audio').forEach(function(v){v.muted=true})", null)
+                toast(if (m) "Sound allowed on $host" else "$host is muted")
+            })
         ))
     }
     b.addView(section("Browser"))
     tiles(b, listOf(
+        Tile("📰", "Discover news", act { cur?.let { loadIn(it, Home.URL + "discover") } }),
         Tile("➕", "New tab", act { newTab(Home.URL, false) }),
         Tile("🕶", "Incognito tab", act { newTab(Home.URL, true) }),
         Tile("🗂", "Tabs", { tabsPanel() }),
@@ -134,6 +148,10 @@ fun MainActivity.menuPanel(): Unit = panel("Menu") { b ->
             Store.setBool("night", !C.night); rebuildUi()
             if (cur?.url?.startsWith(Home.URL) == true) web?.reload()
         }),
+        Tile("⏱", "Screen time", { screenTimePanel() }),
+        Tile("🗃", "Sessions", { sessionsPanel() }),
+        Tile("🔔", "Watched pages", { watchPanel() }),
+        Tile("📝", "My notes", { notesPanel() }),
         Tile("🧹", "Clear data", { clearPanel() }),
         Tile("⚙", "Settings", { settingsPanel() }),
         Tile("⏻", "Exit", { exitApp() })
@@ -249,6 +267,7 @@ fun MainActivity.shieldsPanel(): Unit = panel("Shields") { b ->
             toggleShieldHere(); shieldsPanel()
         })
         c.addView(label(t.blocked.toString() + " ads and trackers blocked on this page", 16f, C.ACCENT, true).lin(t = dp(6)))
+        c.addView(label("Privacy grade without Yogi: " + privacyGrade(t) + "   ·   with Yogi: A" + (if (t.loadMs > 0) "\nLoaded in " + String.format(Locale.US, "%.1f", t.loadMs / 1000.0) + " s" else ""), 15f, C.TEXT).lin(t = dp(4)))
         val top = synchronized(t.blockedHosts) { t.blockedHosts.entries.sortedByDescending { it.value }.take(12).map { it.key + "  ×" + it.value } }
         for (h in top) c.addView(label("  • $h", 14f, C.SUB))
         b.addView(c)
@@ -582,6 +601,14 @@ fun MainActivity.extensionsPanel(): Unit = panel("Extensions") { b ->
     tog(c, "sponsor", true, "Skip sponsors on YouTube", "Uses the open SponsorBlock database") { Scripts.invalidate() }
     tog(c, "bgPlay", true, "Background play", "Videos and music keep playing when you switch apps or lock the screen") { Scripts.invalidate() }
     tog(c, "pipAuto", true, "Pop-out video on Home", "Pressing Home while a video plays shows it in a small window")
+    tog(c, "scamGuard", true, "Scam guard", "Warns when a page that asks for passwords, PINs or card numbers looks fake or insecure")
+    tog(c, "easyTap", false, "Easy tap", "Bigger, better spaced links and buttons on every site") { Scripts.invalidate() }
+    tog(c, "easyRead", false, "Easy read", "Calm spacing and a clear font on every site") { Scripts.invalidate() }
+    tog(c, "calm", false, "Calm mode", "Stops animations and moving effects") { Scripts.invalidate() }
+    tog(c, "gray", false, "Grayscale", "Black-and-white pages: less distracting, less tempting") { Scripts.invalidate() }
+    tog(c, "copyUnlock", false, "Copy unlock", "Select and copy text on sites that block it") { Scripts.invalidate() }
+    tog(c, "stickyOff", false, "No sticky bars", "Stops headers and banners from staying stuck on screen") { Scripts.invalidate() }
+    tog(c, "volScroll", false, "Volume keys turn pages", "Volume down scrolls down, volume up scrolls up (not while media plays)")
     b.addView(c)
     b.addView(buttons("📖 Reader" to { closePanel(); readerMode() }, "🌐 Translate" to { closePanel(); translatePage() }, "⏩ Speed" to { speedPanel() }).lin(l = dp(12), r = dp(12), t = dp(4)))
     b.addView(section("SponsorBlock skips"))
@@ -672,8 +699,14 @@ fun MainActivity.settingsPanel(): Unit = panel("Settings") { b ->
     b.addView(buttons("Text size" to { textSizePanel() }, if (C.night) "Day mode" to { Store.setBool("night", false); rebuildUi(); settingsPanel() } else "Night mode" to { Store.setBool("night", true); rebuildUi(); settingsPanel() }).lin(l = dp(12), r = dp(12)))
     val c0 = card()
     tog(c0, "readerSepia", false, "Warm paper colour in Reader view", "Easier on the eyes for long reading")
-    tog(c0, "fsRotate", true, "Turn sideways for full-screen video", "")
     b.addView(c0)
+    b.addView(label("Full-screen video", 15f, C.SUB).lin(l = dp(16), r = dp(16), t = dp(6)))
+    val fm = Store.int("fsMode", 0)
+    chipRow(b, listOf("Match the video" to (fm == 0), "Always sideways" to (fm == 1), "Don't rotate" to (fm == 2))) { i -> Store.setInt("fsMode", i); settingsPanel() }
+    b.addView(label("\"Match the video\" keeps tall videos (shorts, vertical dramas) upright and turns wide ones sideways.", 13f, C.SUB).lin(l = dp(16), r = dp(16)))
+    b.addView(label("Warm screen (kinder to the eyes at night)", 15f, C.SUB).lin(l = dp(16), r = dp(16), t = dp(10)))
+    val wm = Store.int("warm", 0)
+    chipRow(b, listOf("Off" to (wm == 0), "Always" to (wm == 1), "9 pm – 6 am" to (wm == 2))) { i -> Store.setInt("warm", i); updateWarm(); settingsPanel() }
     b.addView(buttons("Translate to: " + Store.str("trLang", Locale.getDefault().language) to {
         ask("Translate pages to", "language code, e.g. en, ne, hi, es", Store.str("trLang", Locale.getDefault().language)) { s -> Store.setStr("trLang", s.trim().lowercase(Locale.US)); settingsPanel() }
     }).lin(l = dp(12), r = dp(12)))
@@ -684,6 +717,7 @@ fun MainActivity.settingsPanel(): Unit = panel("Settings") { b ->
     tog(c1, "gpc", true, "Ask sites not to sell or share my data", "Sends Global Privacy Control and Do Not Track") { Scripts.invalidate() }
     tog(c1, "safeBrowsing", true, "Warn about dangerous sites", "Google Safe Browsing built into Android's web engine") { applyAllSettings() }
     tog(c1, "jsDefault", true, "JavaScript on by default", "Turn off per site in Site settings")
+    c1.addView(toggle("Family mode", "Cloudflare family DNS (blocks adult and harmful sites) and SafeSearch on Google, Bing, DuckDuckGo and Yahoo", Store.bool("family", false)) { v -> setFamily(v) })
     b.addView(c1)
     b.addView(buttons("Shields" to { shieldsPanel() }, "Private DNS" to { dnsPanel() }, "Clear data" to { clearPanel() }).lin(l = dp(12), r = dp(12)))
 
@@ -699,7 +733,14 @@ fun MainActivity.settingsPanel(): Unit = panel("Settings") { b ->
     chipRow(b, listOf(1, 2, 3, 4, 6, 8).map { it.toString() to (it == live) }) { i -> Store.setInt("liveTabs", listOf(1, 2, 3, 4, 6, 8)[i]); discardExtra(); settingsPanel() }
     val c3 = card()
     tog(c3, "saver", false, "Data saver on mobile data", "No pictures or web fonts while on mobile data (Wi-Fi is normal)") { for (t in tabs) t.web?.let { w -> w.settings.blockNetworkImage = saverActive() } }
+    tog(c3, "dupTabs", true, "No duplicate tabs", "Opening a page that's already open switches to its tab")
+    tog(c3, "discoverNoImg", false, "Discover without pictures", "Faster news pages that use less data")
     b.addView(c3)
+    b.addView(label("Close tabs I haven't used for…", 15f, C.SUB).lin(l = dp(16), r = dp(16), t = dp(6)))
+    val ac = Store.int("autoClose", 0)
+    val acs = listOf(0, 3, 7, 14, 30)
+    chipRow(b, acs.map { (if (it == 0) "Never" else "$it days") to (it == ac) }) { i -> Store.setInt("autoClose", acs[i]); settingsPanel() }
+
 
     b.addView(section("Backup"))
     b.addView(buttons(
@@ -759,10 +800,96 @@ val FEATURES = listOf(
     "Download manager", "Save as PDF / print", "Save pages for offline reading", "Share and copy clean links",
     "Add any site to the Home screen", "Long-press menu for links and images", "Swipe the bottom bar to switch tabs",
     "JavaScript on/off per site", "Data saver on mobile data", "Backup and restore settings",
-    "Can be your default browser", "Fast start: baseline profile and small APK"
+    "Can be your default browser", "Fast start: baseline profile and small APK",
+    "NEW: Smart full-screen rotation (tall videos stay upright)", "NEW: Discover: world, Nepal, नेपाली, Asia, Americas, Europe news",
+    "NEW: Discover: sports, cricket, football, tech, phones, science, health, business, entertainment", "NEW: Big-story ranking across sources",
+    "NEW: Add your own news feeds", "NEW: Link X-ray: see where a link really goes", "NEW: Scam guard for fake login and payment pages",
+    "NEW: APK download warning", "NEW: Read aloud with speed control", "NEW: Auto-scroll hands-free reading", "NEW: Volume keys turn pages",
+    "NEW: Easy tap (bigger links and buttons)", "NEW: Easy read (clear font and spacing)", "NEW: Calm mode (no animations)", "NEW: Grayscale mode",
+    "NEW: Copy unlock", "NEW: No sticky bars", "NEW: Mute a site", "NEW: Screen time per site and daily limits", "NEW: Private page notes",
+    "NEW: Watch a page for changes or a word/price", "NEW: Tab sessions (save and reopen sets of tabs)", "NEW: Auto-close old tabs",
+    "NEW: No duplicate tabs", "NEW: Open copied link from the address bar", "NEW: Family mode (safe DNS + SafeSearch)",
+    "NEW: Privacy grade and load time per page", "NEW: Screenshot to photos", "NEW: Copy page text", "NEW: Warm screen / bedtime filter"
 )
 
 fun MainActivity.featuresPanel(): Unit = panel("What's inside") { b ->
     note(b, FEATURES.size.toString() + " features, all built in, nothing to install.")
     FEATURES.forEachIndexed { i, f -> b.addView(label((i + 1).toString() + ".  " + f, 16f, C.TEXT).lin(l = dp(20), r = dp(16), t = dp(4), b = dp(4))) }
+}
+
+
+// ------------------------------------------------------------ new panels
+
+fun MainActivity.screenTimePanel(): Unit = panel("Screen time") { b ->
+    val today = screenTime(1)
+    val week = screenTime(7)
+    note(b, "Today: " + mins(today.sumOf { it.second }) + "\nLast 7 days: " + mins(week.sumOf { it.second }) + "\n\nTap a site to set a daily limit. Incognito tabs aren't counted.")
+    val limits = Store.obj("limits")
+    b.addView(section("Today"))
+    if (today.isEmpty()) b.addView(label("Nothing yet today", 15f, C.SUB).lin(l = dp(16)))
+    for ((h, sec) in today.take(30)) {
+        val lim = limits.optInt(h, 0)
+        b.addView(row(h, mins(sec) + if (lim > 0) "  ·  limit $lim min" else "") { limitPicker(h) }.lin(l = dp(12), r = dp(12)))
+    }
+    b.addView(section("This week"))
+    for ((h, sec) in week.take(15)) b.addView(row(h, mins(sec)) { limitPicker(h) }.lin(l = dp(12), r = dp(12)))
+}
+
+private fun MainActivity.limitPicker(h: String) {
+    val opts = listOf(0, 15, 30, 60, 90, 120)
+    choose("Daily limit for $h", opts.map { if (it == 0) "No limit" else "$it minutes" }) { i ->
+        val l = Store.obj("limits")
+        if (opts[i] == 0) l.remove(h) else l.put(h, opts[i])
+        Store.setObj("limits", l)
+        screenTimePanel()
+    }
+}
+
+fun MainActivity.sessionsPanel(): Unit = panel("Sessions") { b ->
+    note(b, "Save the tabs you have open now as a set, for example \"Holiday planning\" or \"Bills\", and open them all again later.")
+    b.addView(button("Save open tabs as a session") {
+        ask("Session name", "e.g. Holiday planning", "") { n -> if (n.isNotBlank()) { saveSession(n.trim()); sessionsPanel() } }
+    }.lin(l = dp(16), r = dp(16), t = dp(6)))
+    val all = Store.obj("sessions")
+    val names = all.keys().asSequence().toList().sortedByDescending { all.optJSONObject(it)?.optLong("t") ?: 0 }
+    b.addView(section("Saved (" + names.size + ")"))
+    for (n in names) {
+        val o = all.optJSONObject(n) ?: continue
+        val count = o.optJSONArray("tabs")?.length() ?: 0
+        b.addView(row(n, "$count tabs · " + dateTime(o.optLong("t")), onLong = {
+            confirm("Delete session $n?", "", "Delete") { all.remove(n); Store.setObj("sessions", all); sessionsPanel() }
+        }) { closePanel(); openSession(n) }.lin(l = dp(12), r = dp(12)))
+    }
+}
+
+fun MainActivity.watchPanel(): Unit = panel("Watched pages") { b ->
+    note(b, "Yogi checks these pages each time you open the app (at most every 3 hours) and tells you when they change, for example a price, \"In stock\", or exam results.\nPages with changing ads or clocks may show as changed more often; add a word to watch for to avoid that.")
+    val all = Store.obj("watch")
+    for (u in all.keys().asSequence().toList()) {
+        val o = all.optJSONObject(u) ?: continue
+        val changed = o.optBoolean("changed")
+        val find = o.optString("find")
+        val sub = (if (changed) "🔔 " + o.optString("what") + " · " else "") + (if (find.isNotEmpty()) "watching \"" + find + "\" · " else "") +
+            (if (o.optLong("checked") > 0) "checked " + dateTime(o.optLong("checked")) else "not checked yet")
+        b.addView(row((if (changed) "● " else "") + o.optString("title").ifEmpty { u }, sub, onLong = {
+            confirm("Stop watching?", o.optString("title"), "Stop") { all.remove(u); Store.setObj("watch", all); watchPanel() }
+        }) {
+            o.put("changed", false); Store.setObj("watch", all)
+            closePanel(); newTab(u, false)
+        }.lin(l = dp(12), r = dp(12)))
+    }
+    if (all.length() == 0) b.addView(label("Nothing watched yet. Open a page, then Menu → Watch for changes.", 15f, C.SUB).lin(l = dp(16), r = dp(16)))
+    else b.addView(button("Check now") { checkWatchedPages(true); toast("Checking…") }.lin(l = dp(16), r = dp(16), t = dp(10)))
+}
+
+fun MainActivity.notesPanel(): Unit = panel("My notes") { b ->
+    val all = Store.obj("notes")
+    val keys = all.keys().asSequence().toList().sortedByDescending { all.optJSONObject(it)?.optLong("t") ?: 0 }
+    if (keys.isEmpty()) note(b, "Add a private note to any page with Menu → Page note. It shows again when you come back to that page.")
+    for (k in keys) {
+        val o = all.optJSONObject(k) ?: continue
+        b.addView(row(o.optString("text"), o.optString("title").ifEmpty { k } + " · " + date(o.optLong("t")), onLong = {
+            confirm("Delete note?", o.optString("text"), "Delete") { all.remove(k); Store.setObj("notes", all); notesPanel() }
+        }) { closePanel(); newTab(o.optString("url"), false) }.lin(l = dp(12), r = dp(12)))
+    }
 }

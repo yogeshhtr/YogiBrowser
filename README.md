@@ -6,7 +6,7 @@ It is built on Android's own web engine (System WebView) with Kotlin. All views 
 **Download:** the latest APK is on the [Releases](https://github.com/yogeshhtr/YogiBrowser/releases) page (`YogiBrowser.apk`).
 Every build is signed with the same key, so a new version installs over the old one and keeps your bookmarks and settings.
 
-## Features (62)
+## Features (92)
 
 **Privacy and blocking**
 1. Ad blocking with **EasyList**: network rules (`||domain^`, `*`, `^`, `|`, `@@` exceptions, `$third-party`)
@@ -81,6 +81,39 @@ Every build is signed with the same key, so a new version installs over the old 
 61. Can be the default browser. It also opens shared links and the "Search" option on selected text
 62. Fast start: baseline profile, R8 shrinking, one WebView created at launch, filter lists loaded in the background
 
+**New in version 2 (30 more)**
+
+63. **Smart full-screen rotation.** Tall videos (shorts, vertical dramas) stay upright and wide videos turn sideways. You can also choose "Always sideways" or "Don't rotate".
+64. **Discover news:** World, Nepal, नेपाली, South Asia, Americas and Europe, from BBC, Al Jazeera, Guardian, NPR, DW, France 24, Kathmandu Post, Onlinekhabar, Himalayan Times, Nepali Times, Republica, Setopati, Ratopati, The Hindu, Dawn and more
+65. **Discover topics:** Sports (all, cricket, football), Tech & Gadgets, Phones, Science & Learning, Health, Business and Entertainment
+66. **Big-story ranking:** stories reported by several outlets rise to the top with a "Big story · N sources" badge and links to each version
+67. Add your own news feeds (any RSS or Atom link)
+68. **Link X-ray:** long-press a link to see every redirect and the final site before you open it, with warnings
+69. **Scam guard:** warns when a page that asks for passwords, PINs or card numbers uses a look-alike address, pretends to be a bank or brand (including eSewa, Khalti, Nepali banks), or isn't secure
+70. A warning before downloading app files (APK)
+71. Read aloud (text-to-speech) in the page's language, with speed control. It keeps reading when the screen is off
+72. Auto-scroll for hands-free reading, with adjustable speed
+73. Volume keys turn pages
+74. Easy tap: bigger, better spaced links and buttons on every site
+75. Easy read: calm spacing and a clear font on every site
+76. Calm mode: no animations or moving effects
+77. Grayscale mode
+78. Copy unlock: select and copy text on sites that block it
+79. No sticky bars: headers and banners stop following you down the page
+80. Mute a site
+81. Screen time per site (today and the last 7 days), with gentle daily limits
+82. Private page notes that show again when you come back to that page
+83. Watch a page for changes, or for a word or price such as "In stock" (checked each time you open the app)
+84. Tab sessions: save the open tabs as a named set and reopen them later
+85. Auto-close tabs you haven't used for 3, 7, 14 or 30 days
+86. No duplicate tabs: opening a page that's already open switches to its tab
+87. "Open copied link" in the address bar
+88. Family mode: Cloudflare family DNS and SafeSearch on Google, Bing, DuckDuckGo and Yahoo
+89. A privacy grade (what the page would track without Yogi) and the page's load time
+90. Screenshot to your photos, with sharing
+91. Copy the page's text
+92. Warm screen filter: always on, or from 9 pm to 6 am
+
 ## How the blocking works
 
 * Domain rules from the hosts file and from `||domain^` filters are stored as **sorted 64-bit hashes**, about 1–2 MB for 150,000 domains. Each request does one binary search per parent domain.
@@ -96,6 +129,8 @@ Every build is signed with the same key, so a new version installs over the old 
 * **WebView does its own DNS lookups** with the phone's DNS, so the browser can't send page traffic through DoH itself.
   Yogi Browser's own requests (filter lists, SponsorBlock, script installs) use DoH, and the DNS shield blocks whatever the chosen resolver refuses.
   To encrypt every lookup on the phone, use the **Private DNS** button, which uses Android's DNS-over-TLS.
+* Discover depends on each publisher keeping its RSS feed online. A source that is down is skipped and counted ("5 of 6 sources loaded").
+* Watched pages are checked when you open the app, not in the background, which keeps the app light and saves battery.
 * YouTube changes often, so an ad may occasionally start before the skipper removes it.
 * **No video downloading**, because YouTube's terms forbid it.
 * Fingerprinting protection covers the basics (canvas, battery, hardware numbers). It is not a full anti-fingerprinting browser.
@@ -109,6 +144,7 @@ Every build is signed with the same key, so a new version installs over the old 
 | [Steven Black hosts](https://github.com/StevenBlack/hosts) | Downloaded hosts list | MIT |
 | [SponsorBlock](https://sponsor.ajay.app/) | Skip segments (only a 4-character SHA-256 prefix of the video ID is sent) | Data CC BY-NC-SA 4.0. Attributed in the app |
 | AdGuard DNS, Mullvad DNS, Quad9, Cloudflare | Public DoH resolvers | Each provider's own terms |
+| Discover feeds (BBC, Al Jazeera, Guardian, NPR, DW, Kathmandu Post, Onlinekhabar, ESPN, The Verge, NASA, WHO, …) | Public RSS feeds: headline, short summary and link only. Articles open on the publisher's own site | Each publisher's feed terms (personal reading) |
 | OkHttp, AndroidX | Libraries | Apache 2.0 |
 
 The built-in starter list (`app/src/main/assets/seed.txt`) was written for this app. Requests from the app's own client use the generic user agent `YogiBrowser/1.0 (Android)`, and nothing personal is sent.

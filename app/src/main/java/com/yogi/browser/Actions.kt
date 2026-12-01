@@ -37,7 +37,9 @@ fun MainActivity.download(t: Tab, url: String, ua: String?, cd: String?, mime: S
     }
     val name = URLUtil.guessFileName(url, cd, mime)
     val host = Uri.parse(url).host ?: ""
-    confirm("Download this file?", name + (if (len > 0) "  (" + size(len) + ")" else "") + "\nfrom " + host, "Download") {
+    val apk = name.lowercase(Locale.US).endsWith(".apk") || mime == "application/vnd.android.package-archive"
+    val warn = if (apk) "\n\n⚠ This is an app file (APK). Apps from websites can harm your phone or steal money. Only continue if you fully trust $host." else ""
+    confirm(if (apk) "Download an app file?" else "Download this file?", name + (if (len > 0) "  (" + size(len) + ")" else "") + "\nfrom " + host + warn, "Download") {
         val go = {
             try {
                 val r = DownloadManager.Request(Uri.parse(url))

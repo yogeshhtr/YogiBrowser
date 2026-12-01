@@ -22,7 +22,7 @@ object Sites {
         if (v == null) o.remove(k) else o.put(k, v)
         if (o.length() == 0) a.remove(key(host)) else a.put(key(host), o)
         Store.setObj("sites", a)
-        if (k == "shield") Scripts.invalidate()
+        if (k == "shield" || k == "mute") Scripts.invalidate()
     }
 
     fun reset(host: String) { val a = all(); a.remove(key(host)); Store.setObj("sites", a); Scripts.invalidate() }
@@ -34,6 +34,8 @@ object Sites {
     fun js(host: String): Boolean = get(host).optBoolean("js", Store.bool("jsDefault", true))
     fun desktop(host: String): Boolean = get(host).optBoolean("desktop", false)
     fun zoom(host: String): Int = get(host).optInt("zoom", Store.int("zoom", 100))
+
+    fun mutedHosts(): List<String> { val a = all(); return a.keys().asSequence().filter { a.optJSONObject(it)?.optBoolean("mute") == true }.toList() }
 
     fun shieldOffHosts(): List<String> {
         val out = ArrayList<String>()
@@ -128,6 +130,8 @@ object Home {
         val n = blockedTotal.get()
         val mb = n * 30 / 1024.0
         val min = n * 0.06 / 60.0
+        val disc = StringBuilder()
+        for (c in Discover.all()) disc.append("<a class=d href='").append(URL).append("discover?c=").append(c.id).append("'>").append(c.icon).append(' ').append(esc(c.name)).append("</a>")
         val stats = if (n > 0) String.format(Locale.US, "<b>%,d</b> ads &amp; trackers blocked · about <b>%.0f MB</b> and <b>%.0f min</b> saved", n, mb, min)
         else "Shields are up. Ads and trackers will be blocked."
         return """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
@@ -144,8 +148,10 @@ button{border:0;background:#0f766e;color:#fff;font-size:1.1em;padding:0 22px}
 .n{margin-top:8px;font-size:1em;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .s{color:$sub;font-size:1em;line-height:1.5;text-align:center;background:$card;border-radius:16px;padding:14px}
 .s b{color:#0f766e}
+.dr{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 4px}
+.d{text-decoration:none;color:$text;background:$card;border-radius:22px;padding:11px 16px;font-size:1.05em}
 </style></head><body><div class=w><h1>&#x1F6E1; Yogi Browser</h1>
 <form action="${URL}search" method=get><input name=q placeholder="Search or type a web address" autocomplete=off><button>Go</button></form>
-<div class=g>$tiles</div><div class=s>$stats</div></div></body></html>"""
+<div class=dr>$disc</div><div class=g>$tiles</div><div class=s>$stats</div></div></body></html>"""
     }
 }

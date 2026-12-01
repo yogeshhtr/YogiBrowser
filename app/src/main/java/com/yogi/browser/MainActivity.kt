@@ -80,6 +80,9 @@ class MainActivity : Activity() {
     lateinit var findCount: TextView
     lateinit var suggestScroll: ScrollView
     lateinit var suggestBox: LinearLayout
+    lateinit var bannerBox: LinearLayout
+    lateinit var warmView: View
+    var appVisible = false
 
     private var sheet: View? = null
     private var sheetRebuild: (() -> Unit)? = null
@@ -121,8 +124,11 @@ class MainActivity : Activity() {
         Scripts.onChange = { for (t in tabs) if (t.web != null) ensureScripts(t) }
         MediaService.listener = { action -> mediaAction(action) }
         restoreTabs()
+        autoCloseOldTabs()
         handleIntent(intent)
         Db.pruneHistory()
+        startTicker()
+        checkWatchedPages(false)
     }
 
     // ------------------------------------------------------------ layout
@@ -165,7 +171,7 @@ class MainActivity : Activity() {
                 } else false
             }
             setOnFocusChangeListener { _, f ->
-                if (f) { setText(cur?.url?.takeIf { !it.startsWith(Home.URL) } ?: ""); selectAll() }
+                if (f) { setText(cur?.url?.takeIf { !it.startsWith(Home.URL) } ?: ""); selectAll(); clipChip() }
                 else { suggestScroll.visibility = View.GONE; updateBar() }
             }
             addTextChangedListener(object : TextWatcher {
@@ -210,6 +216,8 @@ class MainActivity : Activity() {
         suggestBox = vbox().apply { setBackgroundColor(C.CARD); setPadding(dp(8), dp(4), dp(8), dp(8)) }
         suggestScroll = ScrollView(this).apply { addView(suggestBox); visibility = View.GONE; setBackgroundColor(C.CARD); elevation = dpf(6f) }
         content.addView(suggestScroll, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        bannerBox = vbox()
+        content.addView(bannerBox, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         main.addView(content.lin(MATCH, 0, 1f))
 
         bottomBar = SwipeBar(this) { d -> swipeTab(d) }.apply {
@@ -237,7 +245,10 @@ class MainActivity : Activity() {
         main.addView(bottomBar.lin(MATCH, WRAP))
 
         root.addView(main, FrameLayout.LayoutParams(MATCH, MATCH))
+        warmView = View(this).apply { isClickable = false; isFocusable = false; visibility = View.GONE; setBackgroundColor(0x40FF8A00) }
+        root.addView(warmView, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(root)
+        updateWarm()
         cur?.web?.let { content.addView(it, 0, FrameLayout.LayoutParams(MATCH, MATCH)) }
         updateBar()
     }
@@ -291,6 +302,15 @@ class MainActivity : Activity() {
         suggestScroll.visibility = View.GONE
         val t = cur ?: newTab(null, false)
         loadIn(t, Sites.toUrl(text))
+    }
+
+    /** "Open copied link": offers a link you just copied in another app. */
+    private fun clipChip() {
+        val link = copiedLink() ?: return
+        if (link == cur?.url) return
+        suggestBox.removeAllViews()
+        suggestBox.addView(row("📋  Open copied link", Sites.display(link)) { go(link) })
+        suggestScroll.visibility = View.VISIBLE
     }
 
     private fun suggest(q: String) {
@@ -402,7 +422,25 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-        if (Store.bool("fsRotate", true)) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        when (Store.int("fsMode", 0)) {
+            0 -> fitVideo(0)
+            1 -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    /** Smart rotation: tall videos (shorts, vertical dramas) stay upright, wide ones turn sideways. */
+    private fun fitVideo(attempt: Int) {
+        if (customView == null) return
+        val w = web ?: return
+        w.evaluateJavascript(Scripts.VIDEO_DIMS_JS) { r ->
+            if (customView == null) return@evaluateJavascript
+            val m = Regex("([0-9]+)x([0-9]+)").find(r ?: "")
+            if (m != null) {
+                val vw = m.groupValues[1].toInt(); val vh = m.groupValues[2].toInt()
+                requestedOrientation = if (vh > vw) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else if (attempt < 5) uiLater(400) { fitVideo(attempt + 1) }
+            else requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -463,6 +501,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        appVisible = false
         saveTabs()
         Store.setLong("totalBlocked", Home.blockedTotal.get())
         CookieManager.getInstance().flush()
@@ -477,6 +516,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        appVisible = true
+        updateWarm()
         web?.resumeTimers()
         web?.onResume()
         if (MediaService.running) MediaService.stop(this)
@@ -504,6 +545,21 @@ class MainActivity : Activity() {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) for (t in tabs.toList()) if (t != cur && !t.playing) discard(t)
     }
+
+    private fun volumeScrolls(keyCode: Int): Boolean =
+        (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) && Store.bool("volScroll", false) &&
+            !panelOpen && customView == null && web != null && tabs.none { it.playing } && !Speaker.speaking
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (volumeScrolls(keyCode)) {
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) web?.pageDown(false) else web?.pageUp(false)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        if (volumeScrolls(keyCode)) true else super.onKeyUp(keyCode, event)
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {

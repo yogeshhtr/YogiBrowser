@@ -210,6 +210,14 @@ object Scripts {
                 .append("&&SH,YT_SB=").append(Store.bool("sponsor", true)).append(",YT_RATE=").append(Store.str("ytRate", "1").toDoubleOrNull() ?: 1.0)
                 .append(";").append(YouTube.JS).append("}")
         }
+        if (Store.bool("easyTap", false)) sb.append("if(TOP)__yogiCss(").append(jsStr(EASY_TAP_CSS)).append(",'yogi-tap');")
+        if (Store.bool("easyRead", false)) sb.append("if(TOP)__yogiCss(").append(jsStr(EASY_READ_CSS)).append(",'yogi-read');")
+        if (Store.bool("calm", false)) sb.append("__yogiCss(").append(jsStr(CALM_CSS)).append(",'yogi-calm');")
+        if (Store.bool("gray", false)) sb.append("if(TOP)__yogiCss('html{filter:grayscale(1)!important}','yogi-gray');")
+        if (Store.bool("copyUnlock", false)) sb.append(COPY_JS)
+        if (Store.bool("stickyOff", false)) sb.append(STICKY_JS)
+        val muted = JSONArray(Sites.mutedHosts())
+        if (muted.length() > 0) sb.append("if(").append(muted.toString()).append(".indexOf(H.replace(/^www[.]/,''))>=0)document.addEventListener('play',function(e){try{e.target.muted=true}catch(x){}},true);")
         for (s in all) if (s.enabled && (s.css || s.runAt == "document-start")) sb.append(wrap(s))
         sb.append("})();")
         return sb.toString().also { cached = it }
@@ -273,6 +281,32 @@ object Scripts {
     fun speedJs(rate: Double): String =
         "(function(){window.__yogiRate=$rate;var n=0;document.querySelectorAll('video,audio').forEach(function(v){v.playbackRate=$rate;n++});" +
             "document.querySelectorAll('iframe').forEach(function(f){try{f.contentDocument.querySelectorAll('video,audio').forEach(function(v){v.playbackRate=$rate;n++})}catch(e){}});return n})()"
+
+    /** Size of the video shown full screen (for smart rotation). */
+    const val VIDEO_DIMS_JS = "(function(){var f=document.fullscreenElement||document.webkitFullscreenElement;" +
+        "var v=f&&(f.tagName==='VIDEO'?f:f.querySelector('video'));if(!v){var a=[].slice.call(document.querySelectorAll('video')).filter(function(x){return !x.paused});" +
+        "v=a[0]||document.querySelector('video')}return v&&v.videoWidth?v.videoWidth+'x'+v.videoHeight:''})()"
+
+    /** Easy tap: bigger, better spaced links and buttons. */
+    private const val EASY_TAP_CSS = "button,[role=button],input[type=submit],input[type=button],select{min-height:44px!important;min-width:44px!important}" +
+        "p a,li a,td a,nav a{display:inline-block;padding:6px 2px!important;margin:2px 0!important}input[type=checkbox],input[type=radio]{transform:scale(1.4);margin:8px!important}"
+
+    /** Easy read: calmer spacing and a plain, clear font. */
+    private const val EASY_READ_CSS = "p,li,dd,dt,td,blockquote,article,section{line-height:1.65!important;letter-spacing:.01em!important;word-spacing:.05em!important;" +
+        "font-family:Roboto,'Noto Sans',Arial,sans-serif!important}p,li,dd{font-size:max(1em,17px)!important}"
+
+    /** Calm: no animations or moving effects. */
+    private const val CALM_CSS = "*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}marquee{display:none!important}"
+
+    /** Copy unlock: lets you select and copy text on sites that block it. */
+    private const val COPY_JS = "__yogiCss('*{-webkit-user-select:text!important;user-select:text!important}','yogi-copy');" +
+        "['copy','cut','contextmenu','selectstart','dragstart'].forEach(function(n){window.addEventListener(n,function(e){e.stopPropagation()},true)});"
+
+    /** Removes bars stuck to the top or bottom of the screen (but keeps full-screen dialogs). */
+    private const val STICKY_JS = "if(TOP){var __ys=function(){try{var vh=window.innerHeight;document.querySelectorAll('body *').forEach(function(el){" +
+        "var cs=getComputedStyle(el);if((cs.position==='fixed'||cs.position==='sticky')&&el.offsetHeight<vh*0.35&&el.tagName!=='VIDEO'){" +
+        "el.style.setProperty('position','relative','important');el.style.setProperty('top','auto','important');el.style.setProperty('bottom','auto','important')}})}catch(e){}};" +
+        "window.addEventListener('load',function(){__ys();setTimeout(__ys,2000);setTimeout(__ys,6000)})}"
 
     const val PAUSE_JS = "document.querySelectorAll('video,audio').forEach(function(v){v.pause()})"
     const val PLAY_JS = "(function(){var v=document.querySelector('video')||document.querySelector('audio');if(v)v.play()})()"

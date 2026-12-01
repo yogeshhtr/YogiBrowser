@@ -57,6 +57,8 @@ class Tab(val incognito: Boolean) {
     var loading = false
     var progress = 100
     val upgraded = HashSet<String>()
+    var loadStart = 0L
+    var loadMs = 0L
 
     companion object { private var nextId = 1L }
 }
@@ -159,6 +161,13 @@ fun MainActivity.loadIn(t: Tab, url: String) {
 // ------------------------------------------------------------ tabs
 
 fun MainActivity.newTab(url: String?, incognito: Boolean, background: Boolean = false, load: Boolean = true): Tab {
+    // the same page is already open: go to it instead of opening it twice
+    if (url != null && load && !url.startsWith(Home.URL) && Store.bool("dupTabs", true)) {
+        tabs.firstOrNull { it.incognito == incognito && sameUrl(it.web?.url ?: it.url, url) }?.let { same ->
+            if (!background) { switchTo(same); toast("Already open, switched to that tab") }
+            return same
+        }
+    }
     val t = Tab(incognito)
     if (!incognito) t.group = cur?.takeIf { !it.incognito }?.group ?: ""
     if (url != null) t.url = url
@@ -253,7 +262,7 @@ fun MainActivity.saveTabs() {
     for (t in tabs) {
         if (t.incognito) continue
         if (t == cur) curIx = a.length()
-        a.put(JSONObject().put("u", t.web?.url ?: t.url).put("t", t.web?.title ?: t.title).put("g", t.group))
+        a.put(JSONObject().put("u", t.web?.url ?: t.url).put("t", t.web?.title ?: t.title).put("g", t.group).put("l", t.lastUsed))
     }
     Store.setStr("tabs", a.toString())
     Store.setInt("curTab", curIx)
@@ -267,6 +276,7 @@ fun MainActivity.restoreTabs() {
             val t = Tab(false)
             t.url = o.optString("u", Home.URL).ifEmpty { Home.URL }
             t.title = o.optString("t"); t.group = o.optString("g")
+            t.lastUsed = o.optLong("l", System.currentTimeMillis())
             tabs.add(t)
         }
     } catch (_: Exception) {}
@@ -288,6 +298,13 @@ fun MainActivity.handleNav(t: Tab, view: WebView, url: String, mainFrame: Boolea
         val path = uri.path ?: ""
         when {
             path.startsWith("/search") -> { loadIn(t, Sites.toUrl(uri.getQueryParameter("q") ?: "")); return true }
+            path.startsWith("/addfeed") -> {
+                ask("Add a news feed", "Name | https://site.com/feed  (one per line)", Store.str("myFeeds"), true) { s ->
+                    Store.setStr("myFeeds", s.trim())
+                    loadIn(t, Home.URL + "discover?c=mine")
+                }
+                return true
+            }
             path.startsWith("/allow") -> {
                 val h = uri.getQueryParameter("host") ?: ""
                 val back = uri.getQueryParameter("u") ?: ""
@@ -304,6 +321,10 @@ fun MainActivity.handleNav(t: Tab, view: WebView, url: String, mainFrame: Boolea
         t.upgraded.add(host)
         loadIn(t, "https://" + url.substring(7))
         return true
+    }
+    if (Store.bool("family", false)) {
+        val s = safeSearch(url)
+        if (s != url) { loadIn(t, s); return true }
     }
     if (Store.bool("stripParams", true)) {
         val c = Sites.clean(url)
@@ -354,7 +375,11 @@ private fun dnsBlockedPage(host: String, url: String): WebResourceResponse {
 fun MainActivity.intercept(t: Tab, url: String, main: Boolean): WebResourceResponse? {
     val uri = Uri.parse(url)
     val host = (uri.host ?: return null).lowercase(Locale.US)
-    if (host == Home.HOST) return if ((uri.path ?: "/") == "/") Home.response() else empty()
+    if (host == Home.HOST) return when (uri.path ?: "/") {
+        "/" -> Home.response()
+        "/discover" -> Discover.response(uri)
+        else -> empty()
+    }
     if (main) {
         t.pageHost = host
         t.shieldOn = Sites.shield(host)
@@ -409,6 +434,8 @@ class Client(private val a: MainActivity, private val t: Tab) : WebViewClient() 
         t.blocked = 0
         synchronized(t.blockedHosts) { t.blockedHosts.clear() }
         t.reader = t.readerPending; t.readerPending = false
+        t.loadStart = System.currentTimeMillis()
+        if (t == a.cur) a.hideBanner()
         val host = Uri.parse(url).host ?: ""
         t.pageHost = host.lowercase(Locale.US)
         t.shieldOn = Sites.shield(host)
@@ -436,6 +463,8 @@ class Client(private val a: MainActivity, private val t: Tab) : WebViewClient() 
         if (!t.incognito && !t.reader && !url.startsWith(Home.URL)) Db.visit(url, t.title)
         if (Build.VERSION.SDK_INT < 23) siteCss(view, url)
         if (!t.reader) for (js in Scripts.endScripts(url)) view.evaluateJavascript(js, null)
+        if (t.loadStart > 0) { t.loadMs = System.currentTimeMillis() - t.loadStart; t.loadStart = 0 }
+        if (!t.reader && url.startsWith("http") && !url.startsWith(Home.URL)) { a.scamCheck(t, url); a.showNote(t, url) }
         if (t == a.cur) a.updateBar()
     }
 
@@ -533,6 +562,7 @@ private fun MainActivity.linkMenu(t: Tab, link: String?, img: String?) {
         items.add("Open in new tab" to { newTab(link, t.incognito); Unit })
         items.add("Open in background tab" to { newTab(link, t.incognito, background = true); toast("Opened in background") })
         if (!t.incognito) items.add("Open in incognito tab" to { newTab(link, true); Unit })
+        items.add("Where does it go? (Link X-ray)" to { linkXray(link) })
         items.add("Copy link" to { copy(Sites.clean(link)) })
         items.add("Share link" to { shareText(Sites.clean(link)) })
         items.add("Bookmark link" to { Db.addBookmark(link, link); toast("Bookmarked") })
