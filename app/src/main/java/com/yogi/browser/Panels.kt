@@ -146,6 +146,7 @@ fun MainActivity.menuPanel(): Unit = panel("Menu") { b ->
         Tile("🧩", "Extensions", { extensionsPanel() }),
         Tile("🔒", "Private DNS", { dnsPanel() }),
         Tile("📷", "QR scanner", act { scanQr() }),
+        Tile("🧾", "Recent scans", { scansPanel() }),
         Tile("🎤", "Voice control", act { voiceSearch() }),
         Tile("🧠", "Search what I've read", { searchPagesPanel() }),
         Tile(if (C.night) "☀" else "🌙", if (C.night) "Day mode" else "Night mode", {
@@ -812,7 +813,7 @@ val FEATURES = listOf(
     "Translate page", "Pinch-zoom everywhere", "Tabs with groups", "Resting tabs: only a few kept in memory",
     "Reopen closed tabs", "Bookmarks with folders and search", "Hand-picked starter bookmarks",
     "History with search", "Speed dial new-tab page", "Private address bar suggestions", "8 search engines",
-    "Voice search", "QR code scanner (via scanner app)", "Find in page", "Desktop site per site",
+    "Voice search", "Built-in QR scanner (camera or photo, Wi-Fi codes, scam check)", "Find in page", "Desktop site per site",
     "Text size for all sites or one site", "Large-text menus for easy reading", "Night mode",
     "Download manager", "Save as PDF / print", "Save pages for offline reading", "Share and copy clean links",
     "Add any site to the Home screen", "Long-press menu for links and images", "Swipe the bottom bar to switch tabs",
@@ -917,4 +918,14 @@ fun MainActivity.notesPanel(): Unit = panel("My notes") { b ->
             confirm("Delete note?", o.optString("text"), "Delete") { all.remove(k); Store.setObj("notes", all); notesPanel() }
         }) { closePanel(); newTab(o.optString("url"), false) }.lin(l = dp(12), r = dp(12)))
     }
+}
+
+fun MainActivity.scansPanel(): Unit = panel("Recent QR scans") { b ->
+    val list = Store.str("qrHistory").split('\u0001').filter { it.isNotEmpty() }
+    b.addView(button("📷 Scan a QR code") { closePanel(); scanQr() }.lin(l = dp(16), r = dp(16), t = dp(8)))
+    if (list.isEmpty()) b.addView(label("No scans yet", 15f, C.SUB).lin(l = dp(16), t = dp(12)))
+    for (s in list) b.addView(row(s.take(120), "", onLong = {
+        Store.setStr("qrHistory", list.filter { it != s }.joinToString("\u0001")); scansPanel()
+    }) { closePanel(); qrResult(s) }.lin(l = dp(12), r = dp(12)))
+    if (list.isNotEmpty()) b.addView(label("Long-press a scan to remove it.", 13f, C.SUB).lin(l = dp(16), t = dp(6)))
 }

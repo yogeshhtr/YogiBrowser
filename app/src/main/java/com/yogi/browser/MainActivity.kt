@@ -250,7 +250,8 @@ class MainActivity : Activity() {
             addView(tabsBtn, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
         }
         val menuBtn = iconBtn("⋮", 28f, onLong = { settingsPanel() }) { menuPanel() }
-        for (v in listOf(backBtn, fwdBtn, homeBtn, tabsWrap, menuBtn)) bottomBar.addView(v.lin(0, dp(58), 1f))
+        val plusBtn = iconBtn("＋", 28f, onLong = { newTab(Home.URL, true) }) { newTab(Home.URL, cur?.incognito == true) }
+        for (v in listOf(backBtn, fwdBtn, homeBtn, plusBtn, tabsWrap, menuBtn)) bottomBar.addView(v.lin(0, dp(58), 1f))
         main.addView(bottomBar.lin(MATCH, WRAP))
 
         root.addView(main, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -662,17 +663,36 @@ class MainActivity : Activity() {
     }
 
     fun scanQr() {
-        try {
-            startActivityForResult(Intent("com.google.zxing.client.android.SCAN").putExtra("SCAN_MODE", "QR_CODE_MODE")
-                .putExtra("SAVE_HISTORY", false), REQ_QR)
-        } catch (_: Exception) {
-            info("QR scanner", "To keep Yogi Browser small, QR codes are read by a scanner app.\n\nInstall a free scanner that supports the standard scan request, for example \"Binary Eye\" (open source, on F-Droid and Play Store), then tap QR scanner again.")
-        }
+        startActivityForResult(Intent(this, QrActivity::class.java), REQ_QR)
     }
 
-    private fun qrResult(s: String) {
+    /** Wi-Fi QR codes look like WIFI:T:WPA;S:name;P:password;; */
+    private fun wifiField(s: String, k: String): String =
+        Regex("(?:^|;|:)" + k + ":((?:\\\\.|[^;])*)").find(s.removePrefix("WIFI:"))?.groupValues?.get(1)?.replace(Regex("\\\\(.)"), "$1") ?: ""
+
+    fun qrResult(s: String) {
+        val lower = s.lowercase(java.util.Locale.US)
         if (Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(s)) {
-            confirm("QR code", "Open this link?\n\n$s", "Open") { newTab(s, cur?.incognito == true) }
+            val host = Uri.parse(s).host ?: ""
+            val warn = scamReason(host)?.let { "\n\n⚠ $it" } ?: ""
+            AlertDialog.Builder(this, dialogTheme()).setTitle("QR code link").setMessage(s + warn)
+                .setPositiveButton("Open") { _, _ -> newTab(s, cur?.incognito == true) }
+                .setNeutralButton("Link X-ray") { _, _ -> linkXray(s) }
+                .setNegativeButton("Copy") { _, _ -> copy(s) }.show()
+        } else if (lower.startsWith("wifi:")) {
+            val name = wifiField(s, "S"); val pass = wifiField(s, "P"); val type = wifiField(s, "T").ifEmpty { "open" }
+            AlertDialog.Builder(this, dialogTheme()).setTitle("Wi-Fi network")
+                .setMessage("Network: $name\nSecurity: $type" + (if (pass.isNotEmpty()) "\nPassword: $pass" else "") + "\n\nCopy the password, then choose the network in Wi-Fi settings.")
+                .setPositiveButton("Copy password") { _, _ -> copy(pass) }
+                .setNeutralButton("Wi-Fi settings") { _, _ -> try { startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {} }
+                .setNegativeButton("Close", null).show()
+        } else if (lower.startsWith("tel:") || lower.startsWith("mailto:") || lower.startsWith("geo:") || lower.startsWith("smsto:") || lower.startsWith("sms:")) {
+            val what = when { lower.startsWith("tel:") -> "Call"; lower.startsWith("geo:") -> "Open map"; lower.startsWith("mailto:") -> "Write email"; else -> "Send SMS" }
+            val uri = Uri.parse(if (lower.startsWith("smsto:")) "sms:" + s.substring(6).substringBefore(':') else s)
+            AlertDialog.Builder(this, dialogTheme()).setTitle("QR code").setMessage(s)
+                .setPositiveButton(what) { _, _ -> try { startActivity(Intent(if (lower.startsWith("tel:")) Intent.ACTION_DIAL else Intent.ACTION_VIEW, uri)) } catch (_: Exception) { toast("No app for this") } }
+                .setNeutralButton("Copy") { _, _ -> copy(s) }
+                .setNegativeButton("Close", null).show()
         } else {
             AlertDialog.Builder(this, dialogTheme()).setTitle("QR code").setMessage(s)
                 .setPositiveButton("Search") { _, _ -> go(s) }

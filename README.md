@@ -62,7 +62,7 @@ Every build is signed with the same key, so a new version installs over the old 
 42. Address-bar suggestions from your own bookmarks and history (nothing is sent anywhere)
 43. 8 search engines: DuckDuckGo (default), Startpage, Mojeek, Qwant, Ecosia, Google, Bing, Wikipedia
 44. Voice search
-45. QR code scanner, through a scanner app such as Binary Eye, which keeps the app small
+45. **Built-in QR scanner:** live camera with a light button, or read a QR code from a photo or screenshot. It understands links (with a scam check and Link X-ray), Wi-Fi codes (shows and copies the password), phone numbers, email, SMS and map locations. It keeps a list of recent scans and uses the open-source ZXing decoder (Apache 2.0)
 46. Find in page
 47. Desktop site, per site
 48. Text size for all sites or for one site
@@ -74,7 +74,7 @@ Every build is signed with the same key, so a new version installs over the old 
 54. Share and copy clean links
 55. Add any site to the Home screen
 56. Long-press menu for links and images
-57. Gestures: swipe the bottom bar to switch tabs, long-press Back for back history, long-press the tab count for a new tab, long-press reload to skip the cache
+57. Bottom bar with Back, Forward, Home, **＋ New tab** (long-press for incognito), Tabs and Menu. Gestures: swipe the bottom bar to switch tabs, long-press Back for back history, long-press the tab count for a new tab, long-press reload to skip the cache
 58. JavaScript on or off per site
 59. Data saver on mobile data: no pictures or web fonts
 60. Backup and restore of settings, bookmarks and scripts in one JSON file
@@ -183,7 +183,7 @@ Sources: [Manage WebView objects](https://developer.android.com/guide/webapps/ma
 | [SponsorBlock](https://sponsor.ajay.app/) | Skip segments (only a 4-character SHA-256 prefix of the video ID is sent) | Data CC BY-NC-SA 4.0. Attributed in the app |
 | AdGuard DNS, Mullvad DNS, Quad9, Cloudflare | Public DoH resolvers | Each provider's own terms |
 | Discover feeds (BBC, Al Jazeera, Guardian, NPR, DW, Kathmandu Post, Onlinekhabar, ESPN, The Verge, NASA, WHO, …) | Public RSS feeds: headline, short summary and link only. Articles open on the publisher's own site | Each publisher's feed terms (personal reading) |
-| OkHttp, AndroidX | Libraries | Apache 2.0 |
+| OkHttp, AndroidX, ZXing core | Libraries | Apache 2.0 |
 
 The built-in starter list (`app/src/main/assets/seed.txt`) was written for this app. Requests from the app's own client use the generic user agent `YogiBrowser/1.0 (Android)`, and nothing personal is sent.
 
