@@ -49,7 +49,7 @@ fun MainActivity.banner(text: String, color: Int, vararg actions: Pair<String, (
     bannerBox.addView(r)
 }
 
-fun MainActivity.hideBanner() { if (::bannerBox.isInitialized) bannerBox.removeAllViews() }
+fun MainActivity.hideBanner() { if (bannerReady()) bannerBox.removeAllViews() }
 
 // ------------------------------------------------------------ read aloud
 
@@ -455,7 +455,7 @@ fun MainActivity.copiedLink(): String? = try {
 
 /** Warm screen: an amber layer that is kinder to the eyes at night (always, or 9 pm–6 am). */
 fun MainActivity.updateWarm() {
-    if (!::warmView.isInitialized) return
+    if (!warmReady()) return
     val mode = Store.int("warm", 0)
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     val on = mode == 1 || (mode == 2 && (hour >= 21 || hour < 6))

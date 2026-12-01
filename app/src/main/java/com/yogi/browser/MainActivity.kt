@@ -85,6 +85,8 @@ class MainActivity : Activity() {
     lateinit var bannerBox: LinearLayout
     lateinit var warmView: View
     var appVisible = false
+    fun bannerReady() = ::bannerBox.isInitialized
+    fun warmReady() = ::warmView.isInitialized
 
     private var sheet: View? = null
     private var sheetRebuild: (() -> Unit)? = null
